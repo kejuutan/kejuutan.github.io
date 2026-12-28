@@ -222,6 +222,7 @@
     flex-shrink: 0;
   }
   .file-icon.video { background: #fee2e2; color: #b91c1c; }
+  .file-icon.audio { background: #fef3c7; color: #b45309; }
   .file-icon.text  { background: #e0e7ff; color: #3730a3; }
 
   .file-info { overflow: hidden; flex: 1; }
@@ -300,6 +301,10 @@
     background: #000;
     display: block;
   }
+  .preview-body audio {
+    width: 100%;
+    display: block;
+  }
   .preview-body pre {
     background: #ffffff;
     border: 1px solid var(--border);
@@ -311,6 +316,14 @@
     word-break: break-word;
     font-family: 'JetBrains Mono', 'Courier New', monospace;
     color: var(--text);
+  }
+  .preview-body .error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 13px;
   }
 </style>
 </head>
@@ -347,7 +360,7 @@
 
     <div class="content">
       <h2>Daftar File</h2>
-      <p class="subtitle" id="fileCount">Memuat file...</p>
+      <p class="subtitle" id="fileCount">Memuat list.json...</p>
       <div class="file-grid" id="fileGrid"></div>
     </div>
   </div>
@@ -370,19 +383,7 @@
    KONFIGURASI
    ========================================================= */
 const PASSWORD = "admin";
-
-/* Daftar file statis (browser tidak bisa baca folder langsung).
-   Ganti dengan file yang ada di folder Anda.
-   - mp4  -> preview video
-   - lainnya -> preview text (isi field "content") */
-const FILES = [
-  { name: "intro.mp4",   type: "video", src: "intro.mp4" },
-  { name: "promo.mp4",   type: "video", src: "promo.mp4" },
-  { name: "catatan.txt", type: "text",  content: "Ini adalah isi file catatan.txt.\n\nGanti teks ini dengan konten file teks Anda." },
-  { name: "README.md",   type: "text",  content: "# README\n\nDokumentasi project.\n\n- Fitur 1\n- Fitur 2\n- Fitur 3" },
-  { name: "config.json", type: "text",  content: '{\n  "name": "website",\n  "version": "1.0.0",\n  "private": true\n}' },
-  { name: "data.csv",    type: "text",  content: "nama,umur,kota\nAndi,24,Jakarta\nBudi,30,Bandung\nCitra,27,Surabaya" }
-];
+const LIST_URL = "list.json";   // daftar file diambil dari sini
 
 /* =========================================================
    SCENE SWITCHER
@@ -410,7 +411,7 @@ loginForm.addEventListener("submit", (e) => {
   if (value === PASSWORD) {
     loginError.textContent = "";
     showScene("fileScene");
-    renderFiles();
+    loadFileList();
   } else {
     loginError.textContent = "Password salah. Coba lagi.";
     passwordInput.value = "";
@@ -426,82 +427,157 @@ logoutBtn.addEventListener("click", () => {
 });
 
 /* =========================================================
-   RENDER DAFTAR FILE
+   AMBIL DAFTAR FILE DARI list.json
    ========================================================= */
 const fileGrid  = document.getElementById("fileGrid");
 const fileCount = document.getElementById("fileCount");
 
-function renderFiles() {
+async function loadFileList() {
   fileGrid.innerHTML = "";
-  fileCount.textContent = `Total ${FILES.length} file ditemukan di folder ini.`;
+  fileCount.textContent = "Memuat list.json...";
 
-  FILES.forEach((file) => {
+  try {
+    const res = await fetch(LIST_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+
+    const list = await res.json();
+
+    if (!Array.isArray(list)) throw new Error("list.json harus berupa array");
+
+    fileCount.textContent = `Total ${list.length} file ditemukan.`;
+    renderFiles(list);
+  } catch (err) {
+    fileCount.textContent = "Gagal memuat list.json";
+    const errBox = document.createElement("div");
+    errBox.className = "file-card";
+    errBox.style.cursor = "default";
+    errBox.innerHTML = `
+      <div class="file-icon text">!</div>
+      <div class="file-info">
+        <div class="file-name">list.json tidak bisa dibaca</div>
+        <div class="file-type">${escapeHtml(err.message)}</div>
+      </div>
+    `;
+    fileGrid.appendChild(errBox);
+  }
+}
+
+/* =========================================================
+   RENDER DAFTAR FILE
+   ========================================================= */
+function renderFiles(list) {
+  fileGrid.innerHTML = "";
+
+  list.forEach((name) => {
     const card = document.createElement("div");
     card.className = "file-card";
 
-    const isVideo = file.type === "video" || /\.mp4$/i.test(file.name);
-    const ext = file.name.split(".").pop().toUpperCase();
-    const iconClass = isVideo ? "video" : "text";
-    const iconLabel = isVideo ? "MP4" : ext.slice(0, 4);
+    const kind = getKind(name);
+    const iconClass = kind === "video" ? "video" : kind === "audio" ? "audio" : "text";
+    const ext = (name.split(".").pop() || "").toUpperCase().slice(0, 4);
 
     card.innerHTML = `
-      <div class="file-icon ${iconClass}">${iconLabel}</div>
+      <div class="file-icon ${iconClass}">${ext || "FILE"}</div>
       <div class="file-info">
-        <div class="file-name">${escapeHtml(file.name)}</div>
-        <div class="file-type">${isVideo ? "Video" : "Text"} • Klik untuk preview</div>
+        <div class="file-name">${escapeHtml(name)}</div>
+        <div class="file-type">${kindLabel(kind)} • Klik untuk buka</div>
       </div>
     `;
 
-    card.addEventListener("click", () => openPreview(file));
+    card.addEventListener("click", () => openPreview(name));
     fileGrid.appendChild(card);
   });
 }
 
+function getKind(name) {
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  if (["mp4", "webm", "mov", "m4v"].includes(ext)) return "video";
+  if (["mp3", "wav", "ogg", "m4a", "aac"].includes(ext)) return "audio";
+  return "text";
+}
+
+function kindLabel(kind) {
+  if (kind === "video") return "Video";
+  if (kind === "audio") return "Audio";
+  return "Text";
+}
+
 function escapeHtml(str) {
-  return str.replace(/[&<>"']/g, (c) => ({
+  return String(str).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 }
 
 /* =========================================================
-   PREVIEW MODAL
+   PREVIEW — load file sesuai namanya
    ========================================================= */
 const previewModal = document.getElementById("previewModal");
 const previewTitle = document.getElementById("previewTitle");
 const previewBody  = document.getElementById("previewBody");
 const previewClose = document.getElementById("previewClose");
 
-function openPreview(file) {
-  const isVideo = file.type === "video" || /\.mp4$/i.test(file.name);
-  previewTitle.textContent = file.name;
+function openPreview(name) {
+  previewTitle.textContent = name;
   previewBody.innerHTML = "";
+  previewModal.classList.add("show");
 
-  if (isVideo) {
+  const kind = getKind(name);
+  const url = encodeURIComponent(name);
+
+  if (kind === "video") {
     const video = document.createElement("video");
-    video.src = file.src || file.name;
+    video.src = url;
     video.controls = true;
     video.autoplay = true;
     video.playsInline = true;
     video.style.width = "100%";
     video.style.borderRadius = "10px";
     video.style.background = "#000";
-    video.onerror = () => {
-      previewBody.innerHTML = `<pre>Video tidak dapat dimuat: ${escapeHtml(file.src || file.name)}</pre>`;
-    };
+    video.onerror = () => showError(name, "Video tidak dapat dimuat.");
     previewBody.appendChild(video);
-  } else {
-    const pre = document.createElement("pre");
-    pre.textContent = file.content || "(File kosong)";
-    previewBody.appendChild(pre);
-  }
 
-  previewModal.classList.add("show");
+  } else if (kind === "audio") {
+    const audio = document.createElement("audio");
+    audio.src = url;
+    audio.controls = true;
+    audio.autoplay = true;
+    audio.style.width = "100%";
+    audio.onerror = () => showError(name, "Audio tidak dapat dimuat.");
+    previewBody.appendChild(audio);
+
+  } else {
+    // Selain mp4 → load sebagai text
+    const pre = document.createElement("pre");
+    pre.textContent = "Memuat...";
+    previewBody.appendChild(pre);
+
+    fetch(url, { cache: "no-store" })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      })
+      .then((text) => {
+        pre.textContent = text || "(File kosong)";
+      })
+      .catch((err) => {
+        showError(name, "File tidak dapat dimuat: " + err.message);
+      });
+  }
+}
+
+function showError(name, message) {
+  previewBody.innerHTML = `
+    <div class="error">
+      <strong>${escapeHtml(name)}</strong><br>
+      ${escapeHtml(message)}
+    </div>
+  `;
 }
 
 function closePreview() {
   previewModal.classList.remove("show");
-  const video = previewBody.querySelector("video");
-  if (video) { video.pause(); video.src = ""; }
+  const media = previewBody.querySelector("video, audio");
+  if (media) { media.pause(); media.src = ""; }
   previewBody.innerHTML = "";
 }
 
@@ -513,7 +589,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && previewModal.classList.contains("show")) closePreview();
 });
 
-/* Fokus otomatis ke input password */
 window.addEventListener("load", () => passwordInput.focus());
 </script>
 </body>
