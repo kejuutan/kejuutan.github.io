@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>File Explorer — Private</title>
+<style>
+  :root {
+    --green: #16a34a;
+    --green-dark: #15803d;
+    --green-soft: #dcfce7;
+    --text: #111827;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --bg: #ffffff;
+    --bg-soft: #f9fafb;
+    --radius: 14px;
+    --shadow: 0 10px 30px rgba(0,0,0,.08);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html, body {
+    height: 100%;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--text);
+    background: #111827;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* ===== STAGE 9:16 ===== */
+  #stage {
+    position: relative;
+    width: min(100vw, 56.25vh);
+    height: min(177.78vw, 100vh);
+    aspect-ratio: 9 / 16;
+    background: #ffffff;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  }
+
+  /* ===== SCENE SYSTEM ===== */
+  .scene {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    background: #ffffff;
+    overflow-y: auto;
+  }
+  .scene.active { display: flex; }
+
+  /* ================= LOGIN SCENE ================= */
+  #loginScene {
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 360px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 36px 26px;
+    text-align: center;
+  }
+
+  .login-icon {
+    width: 56px; height: 56px;
+    margin: 0 auto 18px;
+    border-radius: 50%;
+    background: var(--green-soft);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--green);
+  }
+  .login-icon svg { width: 26px; height: 26px; }
+
+  .login-card h1 {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .login-card p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 22px;
+  }
+
+  .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .login-form input {
+    width: 100%;
+    padding: 13px 14px;
+    font-size: 15px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+    background: #ffffff;
+    color: var(--text);
+  }
+  .login-form input:focus {
+    border-color: var(--green);
+    box-shadow: 0 0 0 4px var(--green-soft);
+  }
+  .login-form button {
+    width: 100%;
+    padding: 13px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+    background: var(--green);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background .2s, transform .1s;
+  }
+  .login-form button:hover { background: var(--green-dark); }
+  .login-form button:active { transform: scale(.98); }
+
+  .login-error {
+    font-size: 13px;
+    color: #dc2626;
+    min-height: 18px;
+    margin-top: 6px;
+  }
+
+  /* ================= FILE SCENE ================= */
+  #fileScene {
+    background: var(--bg-soft);
+  }
+
+  .topbar {
+    background: #ffffff;
+    border-bottom: 1px solid var(--border);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .topbar .brand {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 15px;
+  }
+  .topbar .brand .dot {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--green);
+  }
+  .topbar .logout {
+    font-size: 12px;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background .2s, color .2s, border-color .2s;
+  }
+  .topbar .logout:hover {
+    background: var(--green-soft);
+    color: var(--green-dark);
+    border-color: var(--green);
+  }
+
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px;
+  }
+
+  .content h2 {
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+  .content .subtitle {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .file-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .file-card {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: box-shadow .2s, transform .15s, border-color .2s;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .file-card:hover {
+    box-shadow: var(--shadow);
+    transform: translateY(-2px);
+    border-color: var(--green);
+  }
+
+  .file-icon {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: var(--green-soft);
+    color: var(--green-dark);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700;
+    flex-shrink: 0;
+  }
+  .file-icon.video { background: #fee2e2; color: #b91c1c; }
+  .file-icon.text  { background: #e0e7ff; color: #3730a3; }
+
+  .file-info { overflow: hidden; flex: 1; }
+  .file-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-type {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  /* ================= PREVIEW MODAL ================= */
+  #previewModal {
+    position: absolute;
+    inset: 0;
+    background: rgba(17,24,39,.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 500;
+  }
+  #previewModal.show { display: flex; }
+
+  .preview-box {
+    background: #ffffff;
+    border-radius: var(--radius);
+    width: 100%;
+    max-height: 88%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 30px 80px rgba(0,0,0,.4);
+  }
+
+  .preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .preview-header .title {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .preview-close {
+    background: transparent;
+    border: none;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--muted);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+  .preview-close:hover { background: var(--bg-soft); color: var(--text); }
+
+  .preview-body {
+    padding: 14px;
+    overflow: auto;
+    background: var(--bg-soft);
+    flex: 1;
+  }
+  .preview-body video {
+    width: 100%;
+    border-radius: 10px;
+    background: #000;
+    display: block;
+  }
+  .preview-body pre {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: 'JetBrains Mono', 'Courier New', monospace;
+    color: var(--text);
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+  <!-- ================= LOGIN SCENE ================= -->
+  <div class="scene active" id="loginScene">
+    <div class="login-card">
+      <div class="login-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+      </div>
+      <h1>Private Access</h1>
+      <p>Masukkan password untuk melanjutkan</p>
+
+      <form class="login-form" id="loginForm">
+        <input type="password" id="passwordInput" placeholder="Password" autocomplete="off" />
+        <button type="submit">Login</button>
+      </form>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <!-- ================= FILE SCENE ================= -->
+  <div class="scene" id="fileScene">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span> File Explorer</div>
+      <button class="logout" id="logoutBtn">Logout</button>
+    </div>
+
+    <div class="content">
+      <h2>Daftar File</h2>
+      <p class="subtitle" id="fileCount">Memuat file...</p>
+      <div class="file-grid" id="fileGrid"></div>
+    </div>
+  </div>
+
+  <!-- ================= PREVIEW MODAL ================= -->
+  <div id="previewModal">
+    <div class="preview-box">
+      <div class="preview-header">
+        <div class="title" id="previewTitle">Preview</div>
+        <button class="preview-close" id="previewClose">&times;</button>
+      </div>
+      <div class="preview-body" id="previewBody"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================
+   KONFIGURASI
+   ========================================================= */
+const PASSWORD = "admin";
+
+/* Daftar file statis (browser tidak bisa baca folder langsung).
+   Ganti dengan file yang ada di folder Anda.
+   - mp4  -> preview video
+   - lainnya -> preview text (isi field "content") */
+const FILES = [
+  { name: "intro.mp4",   type: "video", src: "intro.mp4" },
+  { name: "promo.mp4",   type: "video", src: "promo.mp4" },
+  { name: "catatan.txt", type: "text",  content: "Ini adalah isi file catatan.txt.\n\nGanti teks ini dengan konten file teks Anda." },
+  { name: "README.md",   type: "text",  content: "# README\n\nDokumentasi project.\n\n- Fitur 1\n- Fitur 2\n- Fitur 3" },
+  { name: "config.json", type: "text",  content: '{\n  "name": "website",\n  "version": "1.0.0",\n  "private": true\n}' },
+  { name: "data.csv",    type: "text",  content: "nama,umur,kota\nAndi,24,Jakarta\nBudi,30,Bandung\nCitra,27,Surabaya" }
+];
+
+/* =========================================================
+   SCENE SWITCHER
+   ========================================================= */
+const loginScene = document.getElementById("loginScene");
+const fileScene  = document.getElementById("fileScene");
+
+function showScene(id) {
+  document.querySelectorAll(".scene").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+/* =========================================================
+   LOGIN
+   ========================================================= */
+const loginForm     = document.getElementById("loginForm");
+const passwordInput = document.getElementById("passwordInput");
+const loginError    = document.getElementById("loginError");
+const logoutBtn     = document.getElementById("logoutBtn");
+
+loginForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const value = passwordInput.value.trim();
+
+  if (value === PASSWORD) {
+    loginError.textContent = "";
+    showScene("fileScene");
+    renderFiles();
+  } else {
+    loginError.textContent = "Password salah. Coba lagi.";
+    passwordInput.value = "";
+    passwordInput.focus();
+  }
+});
+
+logoutBtn.addEventListener("click", () => {
+  showScene("loginScene");
+  passwordInput.value = "";
+  loginError.textContent = "";
+  passwordInput.focus();
+});
+
+/* =========================================================
+   RENDER DAFTAR FILE
+   ========================================================= */
+const fileGrid  = document.getElementById("fileGrid");
+const fileCount = document.getElementById("fileCount");
+
+function renderFiles() {
+  fileGrid.innerHTML = "";
+  fileCount.textContent = `Total ${FILES.length} file ditemukan di folder ini.`;
+
+  FILES.forEach((file) => {
+    const card = document.createElement("div");
+    card.className = "file-card";
+
+    const isVideo = file.type === "video" || /\.mp4$/i.test(file.name);
+    const ext = file.name.split(".").pop().toUpperCase();
+    const iconClass = isVideo ? "video" : "text";
+    const iconLabel = isVideo ? "MP4" : ext.slice(0, 4);
+
+    card.innerHTML = `
+      <div class="file-icon ${iconClass}">${iconLabel}</div>
+      <div class="file-info">
+        <div class="file-name">${escapeHtml(file.name)}</div>
+        <div class="file-type">${isVideo ? "Video" : "Text"} • Klik untuk preview</div>
+      </div>
+    `;
+
+    card.addEventListener("click", () => openPreview(file));
+    fileGrid.appendChild(card);
+  });
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+/* =========================================================
+   PREVIEW MODAL
+   ========================================================= */
+const previewModal = document.getElementById("previewModal");
+const previewTitle = document.getElementById("previewTitle");
+const previewBody  = document.getElementById("previewBody");
+const previewClose = document.getElementById("previewClose");
+
+function openPreview(file) {
+  const isVideo = file.type === "video" || /\.mp4$/i.test(file.name);
+  previewTitle.textContent = file.name;
+  previewBody.innerHTML = "";
+
+  if (isVideo) {
+    const video = document.createElement("video");
+    video.src = file.src || file.name;
+    video.controls = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.style.width = "100%";
+    video.style.borderRadius = "10px";
+    video.style.background = "#000";
+    video.onerror = () => {
+      previewBody.innerHTML = `<pre>Video tidak dapat dimuat: ${escapeHtml(file.src || file.name)}</pre>`;
+    };
+    previewBody.appendChild(video);
+  } else {
+    const pre = document.createElement("pre");
+    pre.textContent = file.content || "(File kosong)";
+    previewBody.appendChild(pre);
+  }
+
+  previewModal.classList.add("show");
+}
+
+function closePreview() {
+  previewModal.classList.remove("show");
+  const video = previewBody.querySelector("video");
+  if (video) { video.pause(); video.src = ""; }
+  previewBody.innerHTML = "";
+}
+
+previewClose.addEventListener("click", closePreview);
+previewModal.addEventListener("click", (e) => {
+  if (e.target === previewModal) closePreview();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && previewModal.classList.contains("show")) closePreview();
+});
+
+/* Fokus otomatis ke input password */
+window.addEventListener("load", () => passwordInput.focus());
+</script>
+</body>
+</html>
